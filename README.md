@@ -2,7 +2,7 @@
 
 Opinionated, reproducible **macOS workstation** provisioning — the Homebrew
 toolchain (formulae + casks), Node, and Claude Code — as an **orca plugin**.
-The macOS counterpart to [raccoon](https://github.com/argyle-labs/raccoon)
+The macOS counterpart to [penguin](https://github.com/argyle-labs/penguin)
 (Linux desktop).
 
 > Working name — `walrus` may be renamed before first release.
