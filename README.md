@@ -97,4 +97,4 @@ over orca. walrus is the steady-state / repeatable path.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+PolyForm Strict 1.0.0 — see [LICENSE](LICENSE).
