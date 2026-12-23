@@ -23,10 +23,10 @@ path = "src/main.rs"
 # domain backend (src/registration.rs). It inspects the local macOS box and emits
 # typed findings + repairs through orca's diagnostics contract.
 [dependencies]
-plugin-toolkit = { version = ">=0.2.8", registry = "gitea", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db"] }
+plugin-toolkit = { version = "0.2.9-rc.11", registry = "gitea", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db"] }
 
 [dev-dependencies]
-plugin-toolkit = { version = ">=0.2.8", registry = "gitea", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db"] }
+plugin-toolkit = { version = "0.2.9-rc.11", registry = "gitea", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db"] }
 
 [lints.clippy]
 let_underscore_must_use = "deny"
