@@ -26,30 +26,6 @@ env:
   SCCACHE_S3_SECRET_KEY: ${{ secrets.SCCACHE_S3_SECRET_KEY }}
 
 jobs:
-  build-x86_64-linux-gnu:
-    runs-on: ubuntu-latest
-    container:
-      image: ${{ vars.CI_REGISTRY || 'gitea.scottkey.me' }}/argyle-labs/ci-rust:1.95.0
-      credentials:
-        username: ${{ secrets.CI_REGISTRY_USER }}
-        password: ${{ secrets.CI_REGISTRY_TOKEN }}
-    steps:
-      - uses: argyle-labs/.github/.github/actions/job-plugin-release-build@main
-        with:
-          target: x86_64-unknown-linux-gnu
-
-  build-x86_64-linux-musl:
-    runs-on: ubuntu-latest
-    container:
-      image: ${{ vars.CI_REGISTRY || 'gitea.scottkey.me' }}/argyle-labs/ci-rust:1.95.0
-      credentials:
-        username: ${{ secrets.CI_REGISTRY_USER }}
-        password: ${{ secrets.CI_REGISTRY_TOKEN }}
-    steps:
-      - uses: argyle-labs/.github/.github/actions/job-plugin-release-build@main
-        with:
-          target: x86_64-unknown-linux-musl
-
   build-aarch64-darwin:
     runs-on: macos
     steps:
@@ -58,7 +34,7 @@ jobs:
           target: aarch64-apple-darwin
 
   publish:
-    needs: [build-x86_64-linux-gnu, build-x86_64-linux-musl, build-aarch64-darwin]
+    needs: [build-aarch64-darwin]
     runs-on: ubuntu-latest
     permissions:
       contents: write
