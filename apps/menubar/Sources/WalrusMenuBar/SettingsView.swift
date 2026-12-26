@@ -2,6 +2,20 @@ import MenuBarCore
 import SwiftUI
 
 struct SettingsView: View {
+    let profiles: Profiles
+
+    var body: some View {
+        TabView {
+            ForEach(Profile.allCases, id: \.self) { profile in
+                ProfileSettings(orca: profiles.orca(for: profile))
+                    .tabItem { Text(profile.title) }
+            }
+        }
+        .frame(width: 460)
+    }
+}
+
+struct ProfileSettings: View {
     let orca: Orca
     @State private var api = ""
     @State private var peacock = ""
@@ -27,7 +41,6 @@ struct SettingsView: View {
             }
         }
         .padding()
-        .frame(width: 460)
         .onAppear {
             api = orca.apiAddress
             peacock = orca.peacockAddress

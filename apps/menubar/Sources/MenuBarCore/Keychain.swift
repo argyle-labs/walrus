@@ -13,17 +13,17 @@ public enum KeychainError: Error, LocalizedError {
 }
 
 public enum Keychain {
-    private static var base: [String: Any] {
+    private static func base(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Variant.keychainService,
-            kSecAttrAccount as String: "orca-token",
+            kSecAttrAccount as String: account,
             kSecUseDataProtectionKeychain as String: true,
         ]
     }
 
-    public static func token() throws -> String? {
-        var query = base
+    public static func token(account: String) throws -> String? {
+        var query = base(account)
         query[kSecReturnData as String] = true
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
@@ -32,21 +32,21 @@ public enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
-    public static func setToken(_ token: String) throws {
+    public static func setToken(_ token: String, account: String) throws {
         let attributes: [String: Any] = [
             kSecValueData as String: Data(token.utf8),
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
-        let updated = SecItemUpdate(base as CFDictionary, attributes as CFDictionary)
+        let updated = SecItemUpdate(base(account) as CFDictionary, attributes as CFDictionary)
         if updated == errSecSuccess { return }
         guard updated == errSecItemNotFound else { throw KeychainError.status(updated) }
-        let added = SecItemAdd(base.merging(attributes) { $1 } as CFDictionary, nil)
+        let added = SecItemAdd(base(account).merging(attributes) { $1 } as CFDictionary, nil)
         guard added == errSecSuccess else { throw KeychainError.status(added) }
     }
 
     /// Deletes a token an earlier build stored in the file-based keychain.
     public static func removeLegacyToken() {
-        var legacy = base
+        var legacy = base(Profile.installed.keychainAccount)
         legacy.removeValue(forKey: kSecUseDataProtectionKeychain as String)
         _ = SecItemDelete(legacy as CFDictionary)
     }

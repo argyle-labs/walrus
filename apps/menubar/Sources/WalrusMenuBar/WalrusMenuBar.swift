@@ -4,28 +4,29 @@ import SwiftUI
 
 @main
 struct WalrusMenuBar: App {
-    @State private var orca: Orca
+    @State private var profiles: Profiles
 
     init() {
-        let orca = Orca()
-        orca.start()
-        _orca = State(initialValue: orca)
+        Keychain.removeLegacyToken()
+        let profiles = Profiles()
+        profiles.start()
+        _profiles = State(initialValue: profiles)
     }
 
     var body: some Scene {
         MenuBarExtra {
-            QuickActions(orca: orca)
+            QuickActions(profiles: profiles)
         } label: {
             HStack(spacing: 2) {
                 Image(systemName: Variant.isDev ? "hammer.circle.fill" : "circle.fill")
-                    .foregroundStyle(orca.health.color)
-                if Variant.isDev {
+                    .foregroundStyle(profiles.current.health.color)
+                if profiles.active == .dev {
                     Text("DEV")
                 }
             }
         }
         Settings {
-            SettingsView(orca: orca)
+            SettingsView(profiles: profiles)
         }
     }
 }

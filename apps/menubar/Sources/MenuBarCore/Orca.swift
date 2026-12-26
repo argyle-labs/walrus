@@ -23,6 +23,7 @@ struct Bearer: ClientMiddleware {
 
 public enum MenuBarError: Error, LocalizedError {
     case notConfigured
+    case noAddress
     case answered(verb: String, status: Int, message: String?)
     case unexpected(verb: String)
 
@@ -30,6 +31,8 @@ public enum MenuBarError: Error, LocalizedError {
         switch self {
         case .notConfigured:
             "Add an orca API token in Settings. Mint one on that orca with `orca auth token create`."
+        case .noAddress:
+            "Add this orca's https API address in Settings."
         case .answered(let verb, let status, let message):
             "\(verb) failed (\(status))\(message.map { ": \($0)" } ?? ".")"
         case .unexpected(let verb):
@@ -41,9 +44,6 @@ public enum MenuBarError: Error, LocalizedError {
 @MainActor
 @Observable
 public final class Orca {
-    public static let defaultEndpoint = "https://orca.scottkey.me"
-    private static let apiKey = "api"
-    private static let peacockKey = "peacock"
     private static let requestTimeout: TimeInterval = 10
 
     public private(set) var health: MeshHealth = .unreachable
@@ -52,31 +52,33 @@ public final class Orca {
     public private(set) var errors: [String] = []
     public private(set) var hasToken = false
 
+    public let profile: Profile
     private let defaults: UserDefaults
     private var connection: (client: any APIProtocol, token: String)?
     private var refreshTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
 
-    public init(defaults: UserDefaults = Variant.defaults) {
+    public init(profile: Profile, defaults: UserDefaults = Variant.defaults) {
+        self.profile = profile
         self.defaults = defaults
-        Keychain.removeLegacyToken()
-        hasToken = (try? Keychain.token()) != nil
+        hasToken = (try? Keychain.token(account: profile.keychainAccount)) != nil
     }
 
-    public var apiAddress: String { defaults.string(forKey: Self.apiKey) ?? Self.defaultEndpoint }
-    public var peacockAddress: String { defaults.string(forKey: Self.peacockKey) ?? apiAddress }
+    public var apiAddress: String { defaults.string(forKey: profile.apiKey) ?? profile.defaultEndpoint ?? "" }
+    public var peacockAddress: String { defaults.string(forKey: profile.peacockKey) ?? apiAddress }
     public var apiBase: URL? { try? ServerAddress.parse(apiAddress) }
     public var peacockURL: URL? { try? ServerAddress.parse(peacockAddress) }
 
     public func save(api: String, peacock: String, token: String) throws {
-        let apiURL = try ServerAddress.parse(api.isEmpty ? Self.defaultEndpoint : api)
+        guard let entered = api.isEmpty ? profile.defaultEndpoint : api else { throw MenuBarError.noAddress }
+        let apiURL = try ServerAddress.parse(entered)
         let peacockURL = try peacock.isEmpty ? apiURL : ServerAddress.parse(peacock)
         if !token.isEmpty {
-            try Keychain.setToken(token)
+            try Keychain.setToken(token, account: profile.keychainAccount)
             hasToken = true
         }
-        defaults.set(apiURL.absoluteString, forKey: Self.apiKey)
-        defaults.set(peacockURL.absoluteString, forKey: Self.peacockKey)
+        defaults.set(apiURL.absoluteString, forKey: profile.apiKey)
+        defaults.set(peacockURL.absoluteString, forKey: profile.peacockKey)
         connection = nil
         refresh()
     }
@@ -99,8 +101,9 @@ public final class Orca {
 
     private func connect() throws -> (client: any APIProtocol, token: String) {
         if let connection { return connection }
+        guard !apiAddress.isEmpty else { throw MenuBarError.noAddress }
         let base = try ServerAddress.parse(apiAddress)
-        guard let token = try Keychain.token() else { throw MenuBarError.notConfigured }
+        guard let token = try Keychain.token(account: profile.keychainAccount) else { throw MenuBarError.notConfigured }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = Self.requestTimeout
         configuration.timeoutIntervalForResource = Self.requestTimeout * 3

@@ -3,10 +3,19 @@ import MenuBarCore
 import SwiftUI
 
 struct QuickActions: View {
-    let orca: Orca
+    @Bindable var profiles: Profiles
+
+    private var orca: Orca { profiles.current }
 
     var body: some View {
-        Text(orca.health.title)
+        Picker("orca", selection: $profiles.active) {
+            ForEach(Profile.allCases, id: \.self) { profile in
+                Text("\(profile.title): \(profiles.orca(for: profile).health.title)").tag(profile)
+            }
+        }
+        .pickerStyle(.inline)
+        Divider()
+        Text("\(orca.profile.title): \(orca.health.title)")
         ForEach(orca.errors, id: \.self) { Text($0) }
         Divider()
         Button("Open peacock") { open("") }
@@ -15,6 +24,14 @@ struct QuickActions: View {
         Button("Wake…") {}
             .disabled(true)
         Text("Wake isn't available yet")
+        if orca.profile == .dev {
+            Divider()
+            Button("Dev: join mesh") {}
+                .disabled(true)
+            Button("Dev: leave mesh") {}
+                .disabled(true)
+            Text("Mesh join for dev needs a newer orca")
+        }
         Divider()
         Button("Refresh") { orca.refresh() }
         SettingsLink { Text("Settings…") }
@@ -23,7 +40,7 @@ struct QuickActions: View {
 
     private func open(_ path: String) {
         guard let url = orca.peacockURL?.appending(path: path) else {
-            show("The peacock address in Settings is not an https address.")
+            show("The \(orca.profile.title) peacock address in Settings is not an https address.")
             return
         }
         NSWorkspace.shared.open(url)
