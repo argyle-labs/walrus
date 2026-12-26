@@ -43,4 +43,11 @@ public enum Keychain {
         let added = SecItemAdd(base.merging(attributes) { $1 } as CFDictionary, nil)
         guard added == errSecSuccess else { throw KeychainError.status(added) }
     }
+
+    /// Deletes a token an earlier build stored in the file-based keychain.
+    public static func removeLegacyToken() {
+        var legacy = base
+        legacy.removeValue(forKey: kSecUseDataProtectionKeychain as String)
+        _ = SecItemDelete(legacy as CFDictionary)
+    }
 }

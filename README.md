@@ -107,8 +107,8 @@ icon colour comes from each member's state in `system.list`:
 
 | Colour | Meaning |
 |--------|---------|
-| green  | every member is up, asleep or waking |
-| yellow | a member is stale (no fresh observation) |
+| green  | every member is up, asleep or busy |
+| yellow | a member is stale or its state is unknown, or orca reports no members |
 | red    | a member is unreachable |
 | grey   | this app can't reach orca, or has no token yet |
 

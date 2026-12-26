@@ -14,7 +14,7 @@ struct QuickActions: View {
         Button("Actions (\(orca.pendingActions))") { open("actions") }
         Button("Wake…") {}
             .disabled(true)
-        Text("Wake waits for plan.apply in OrcaKit's client")
+        Text("Wake isn't available yet")
         Divider()
         Button("Refresh") { orca.refresh() }
         SettingsLink { Text("Settings…") }

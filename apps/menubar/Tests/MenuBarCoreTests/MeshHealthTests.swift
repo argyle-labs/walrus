@@ -15,6 +15,10 @@ struct MeshHealthTests {
         #expect(MeshSummary.summarize([.healthy, .stale]) == MeshSummary(health: .warn, problems: 0))
     }
 
+    @Test func noMembersIsWarn() {
+        #expect(MeshSummary.summarize([]) == MeshSummary(health: .warn, problems: 0))
+    }
+
     @Test func unreachableMemberIsProblem() {
         #expect(MeshSummary.summarize([.stale, .unreachable, .unreachable]) == MeshSummary(health: .problem, problems: 2))
     }

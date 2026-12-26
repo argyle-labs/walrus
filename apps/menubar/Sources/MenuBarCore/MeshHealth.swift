@@ -21,7 +21,7 @@ public enum MemberHealth: Equatable, Sendable {
     }
 
     public static func members(_ roster: Components.Schemas.MeshInstancesOutput) -> [MemberHealth] {
-        roster.members.map { MemberHealth($0.state?.value1 ?? .up) } + roster.stale.map { _ in .stale }
+        roster.members.map { ($0.state?.value1).map(MemberHealth.init) ?? .stale } + roster.stale.map { _ in .stale }
     }
 }
 
@@ -39,6 +39,8 @@ public struct MeshSummary: Equatable, Sendable {
         let problems = members.filter { $0 == .unreachable }.count
         let health: MeshHealth = if problems > 0 {
             .problem
+        } else if members.isEmpty {
+            .warn
         } else if members.contains(.stale) {
             .warn
         } else {

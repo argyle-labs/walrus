@@ -42,7 +42,7 @@ public enum MenuBarError: Error, LocalizedError {
 @Observable
 public final class Orca {
     public static let defaultEndpoint = "https://orca.scottkey.me"
-    private static let apiKey = "endpoint"
+    private static let apiKey = "api"
     private static let peacockKey = "peacock"
     private static let requestTimeout: TimeInterval = 10
 
@@ -59,6 +59,7 @@ public final class Orca {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        Keychain.removeLegacyToken()
         hasToken = (try? Keychain.token()) != nil
     }
 
@@ -84,7 +85,8 @@ public final class Orca {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                self?.refresh()
+                guard let self else { return }
+                self.refresh()
                 try? await Task.sleep(for: .seconds(30))
             }
         }
