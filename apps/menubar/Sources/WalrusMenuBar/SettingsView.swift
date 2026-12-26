@@ -3,22 +3,34 @@ import SwiftUI
 
 struct SettingsView: View {
     let orca: Orca
-    @State private var endpoint = ""
+    @State private var api = ""
+    @State private var peacock = ""
     @State private var token = ""
+    @State private var status: String?
 
     var body: some View {
         Form {
-            TextField("orca address", text: $endpoint)
-            SecureField("API token", text: $token, prompt: Text(Keychain.token() == nil ? "orca auth token create" : "stored in Keychain"))
+            TextField("orca API address", text: $api)
+            TextField("peacock address", text: $peacock)
+            SecureField("API token", text: $token, prompt: Text(orca.hasToken ? "stored in Keychain" : "from `orca auth token create` on that orca"))
             Button("Save") {
-                orca.endpoint = endpoint.isEmpty ? Orca.defaultEndpoint : endpoint
-                if !token.isEmpty { Keychain.setToken(token) }
-                token = ""
-                Task { await orca.refresh() }
+                do {
+                    try orca.save(api: api, peacock: peacock, token: token)
+                    token = ""
+                    status = "Saved."
+                } catch {
+                    status = orca.message(error)
+                }
+            }
+            if let status {
+                Text(status)
             }
         }
         .padding()
-        .frame(width: 420)
-        .onAppear { endpoint = orca.endpoint }
+        .frame(width: 460)
+        .onAppear {
+            api = orca.apiAddress
+            peacock = orca.peacockAddress
+        }
     }
 }

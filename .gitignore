@@ -4,4 +4,3 @@
 Cargo.lock merge=binary
 /apps/menubar/.build
 /apps/menubar/.swiftpm
-/apps/menubar/Package.resolved

@@ -4,7 +4,13 @@ import SwiftUI
 
 @main
 struct WalrusMenuBar: App {
-    @State private var orca = Orca()
+    @State private var orca: Orca
+
+    init() {
+        let orca = Orca()
+        orca.start()
+        _orca = State(initialValue: orca)
+    }
 
     var body: some Scene {
         MenuBarExtra {
@@ -12,7 +18,6 @@ struct WalrusMenuBar: App {
         } label: {
             Image(systemName: "circle.fill")
                 .foregroundStyle(orca.health.color)
-                .task { await orca.poll() }
         }
         Settings {
             SettingsView(orca: orca)
@@ -32,10 +37,10 @@ extension MeshHealth {
 
     var title: String {
         switch self {
-        case .ok: "Mesh healthy"
-        case .warn: "Mesh degraded"
-        case .problem: "Mesh has problems"
-        case .unreachable: "orca unreachable"
+        case .ok: "Every system is healthy"
+        case .warn: "A system has gone stale"
+        case .problem: "A system can't be reached"
+        case .unreachable: "orca can't be reached"
         }
     }
 }

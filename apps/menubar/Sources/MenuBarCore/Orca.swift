@@ -4,7 +4,6 @@ import Observation
 import OpenAPIRuntime
 import OpenAPIURLSession
 import OrcaAPI
-import OrcaKit
 
 struct Bearer: ClientMiddleware {
     let token: String
@@ -22,17 +21,19 @@ struct Bearer: ClientMiddleware {
     }
 }
 
-public struct AsleepMember: Identifiable, Hashable, Sendable {
-    public let id: String
-    public let name: String
-}
-
-public enum OrcaError: Error, LocalizedError {
-    case status(Int, String)
+public enum MenuBarError: Error, LocalizedError {
+    case notConfigured
+    case answered(verb: String, status: Int, message: String?)
+    case unexpected(verb: String)
 
     public var errorDescription: String? {
         switch self {
-        case .status(let status, let body): "orca answered \(status): \(body)"
+        case .notConfigured:
+            "Add an orca API token in Settings. Mint one on that orca with `orca auth token create`."
+        case .answered(let verb, let status, let message):
+            "\(verb) failed (\(status))\(message.map { ": \($0)" } ?? ".")"
+        case .unexpected(let verb):
+            "\(verb) answered in a shape this app does not understand. Update the app."
         }
     }
 }
@@ -41,97 +42,128 @@ public enum OrcaError: Error, LocalizedError {
 @Observable
 public final class Orca {
     public static let defaultEndpoint = "https://orca.scottkey.me"
-    private static let endpointKey = "endpoint"
+    private static let apiKey = "endpoint"
+    private static let peacockKey = "peacock"
+    private static let requestTimeout: TimeInterval = 10
 
     public private(set) var health: MeshHealth = .unreachable
     public private(set) var problems = 0
     public private(set) var pendingActions = 0
-    public private(set) var asleep: [AsleepMember] = []
-    public private(set) var lastError: String?
+    public private(set) var errors: [String] = []
+    public private(set) var hasToken = false
 
     private let defaults: UserDefaults
+    private var connection: (client: any APIProtocol, token: String)?
+    private var refreshTask: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        hasToken = (try? Keychain.token()) != nil
     }
 
-    public var endpoint: String {
-        get { defaults.string(forKey: Self.endpointKey) ?? Self.defaultEndpoint }
-        set { defaults.set(newValue, forKey: Self.endpointKey) }
+    public var apiAddress: String { defaults.string(forKey: Self.apiKey) ?? Self.defaultEndpoint }
+    public var peacockAddress: String { defaults.string(forKey: Self.peacockKey) ?? apiAddress }
+    public var apiBase: URL? { try? ServerAddress.parse(apiAddress) }
+    public var peacockURL: URL? { try? ServerAddress.parse(peacockAddress) }
+
+    public func save(api: String, peacock: String, token: String) throws {
+        let apiURL = try ServerAddress.parse(api.isEmpty ? Self.defaultEndpoint : api)
+        let peacockURL = try peacock.isEmpty ? apiURL : ServerAddress.parse(peacock)
+        if !token.isEmpty {
+            try Keychain.setToken(token)
+            hasToken = true
+        }
+        defaults.set(apiURL.absoluteString, forKey: Self.apiKey)
+        defaults.set(peacockURL.absoluteString, forKey: Self.peacockKey)
+        connection = nil
+        refresh()
     }
 
-    public var peacockURL: URL? { URL(string: endpoint) }
-
-    private var client: (any APIProtocol)? {
-        guard let url = peacockURL, let token = Keychain.token() else { return nil }
-        return Client(serverURL: url, transport: URLSessionTransport(), middlewares: [Bearer(token: token)])
-    }
-
-    public func poll() async {
-        while !Task.isCancelled {
-            await refresh()
-            try? await Task.sleep(for: .seconds(30))
+    public func start() {
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.refresh()
+                try? await Task.sleep(for: .seconds(30))
+            }
         }
     }
 
-    public func refresh() async {
-        guard let client else {
-            health = .unreachable
-            lastError = "Set the orca address and token in Settings."
+    public func refresh() {
+        refreshTask?.cancel()
+        refreshTask = Task { await load() }
+    }
+
+    private func connect() throws -> (client: any APIProtocol, token: String) {
+        if let connection { return connection }
+        let base = try ServerAddress.parse(apiAddress)
+        guard let token = try Keychain.token() else { throw MenuBarError.notConfigured }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = Self.requestTimeout
+        configuration.timeoutIntervalForResource = Self.requestTimeout * 3
+        let transport = URLSessionTransport(configuration: .init(session: URLSession(configuration: configuration)))
+        let made = (client: Client(serverURL: base, transport: transport, middlewares: [Bearer(token: token)]) as any APIProtocol, token: token)
+        connection = made
+        return made
+    }
+
+    public func message(_ error: any Error) -> String {
+        ErrorText.scrub(error.localizedDescription, hiding: connection?.token)
+    }
+
+    private func load() async {
+        let client: any APIProtocol
+        do {
+            client = try connect().client
+        } catch {
+            apply(MeshSummary.unreachable, pending: 0, errors: [message(error)])
             return
         }
-        let systems = Systems(client: client)
-        await systems.load()
-        health = MeshHealth(systems.phase)
-        problems = MeshHealth.problemCount(systems.phase)
-        if case .failed(let message) = systems.phase { lastError = message } else { lastError = nil }
-        if case .ok(let ok) = try? await client.systemPowerStatus(body: .json(.init())), let status = try? ok.body.json {
-            asleep = status.asleepSystems.map { AsleepMember(id: $0.id, name: $0.hostname) }
-        }
-        if let data = try? await post("action.list", body: Data("{}".utf8)),
-           let list = try? JSONDecoder().decode(ActionList.self, from: data) {
-            pendingActions = list.items.count
-        }
+        async let summary = Result(catching: { try await self.meshSummary(client) })
+        async let pending = Result(catching: { try await self.pendingCount(client) })
+        let (s, p) = await (summary, pending)
+        guard !Task.isCancelled else { return }
+        let failures = [s.failure, p.failure].compactMap { $0.map(message) }
+        apply((try? s.get()) ?? .unreachable, pending: (try? p.get()) ?? 0, errors: failures)
     }
 
-    public func planWake(_ id: String) async throws -> String {
-        let data = try await post("system.power.wake", dryRun: true, body: JSONEncoder().encode(["id": id]))
-        let object = try JSONSerialization.jsonObject(with: data)
-        let pretty = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
-        return String(decoding: pretty, as: UTF8.self)
+    private func apply(_ summary: MeshSummary, pending: Int, errors: [String]) {
+        health = summary.health
+        problems = summary.problems
+        pendingActions = pending
+        self.errors = errors
     }
 
-    public func wake(_ id: String) async throws {
-        guard let client else { return }
-        switch try await client.systemPowerWake(body: .json(.init(id: id))) {
-        case .ok:
-            await refresh()
-        case .notFound(let refused):
-            throw OrcaError.status(404, (try? refused.body.json.error) ?? "")
-        case .internalServerError(let failed):
-            throw OrcaError.status(500, (try? failed.body.json.error) ?? "")
-        case .undocumented(let status, _):
-            throw OrcaError.status(status, "")
+    private func meshSummary(_ client: any APIProtocol) async throws -> MeshSummary {
+        let verb = "system.list"
+        switch try await client.systemList(body: .json(.init(instances: true))) {
+        case .ok(let ok):
+            guard let roster = try ok.body.json.value2 else { throw MenuBarError.unexpected(verb: verb) }
+            return MeshSummary.summarize(MemberHealth.members(roster))
+        case .notFound(let failed): throw MenuBarError.answered(verb: verb, status: 404, message: try? failed.body.json.error)
+        case .internalServerError(let failed): throw MenuBarError.answered(verb: verb, status: 500, message: try? failed.body.json.error)
+        case .undocumented(let status, _): throw MenuBarError.answered(verb: verb, status: status, message: nil)
         }
     }
 
-    private func post(_ verb: String, dryRun: Bool = false, body: Data) async throws -> Data {
-        guard let base = peacockURL, let token = Keychain.token() else { throw OrcaError.status(401, "no token") }
-        var url = base.appending(path: "api/v1/\(verb)")
-        if dryRun { url.append(queryItems: [URLQueryItem(name: "dryRun", value: "true")]) }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw OrcaError.status(status, String(decoding: data, as: UTF8.self)) }
-        return data
+    private func pendingCount(_ client: any APIProtocol) async throws -> Int {
+        let verb = "action.list"
+        switch try await client.actionList(body: .json(.init())) {
+        case .ok(let ok): return try ok.body.json.items.count
+        case .notFound(let failed): throw MenuBarError.answered(verb: verb, status: 404, message: try? failed.body.json.error)
+        case .internalServerError(let failed): throw MenuBarError.answered(verb: verb, status: 500, message: try? failed.body.json.error)
+        case .undocumented(let status, _): throw MenuBarError.answered(verb: verb, status: status, message: nil)
+        }
     }
 }
 
-private struct ActionList: Decodable {
-    struct Item: Decodable {}
-    let items: [Item]
+private extension Result where Failure == any Error {
+    init(catching body: () async throws -> Success) async {
+        do { self = .success(try await body()) } catch { self = .failure(error) }
+    }
+
+    var failure: (any Error)? {
+        if case .failure(let error) = self { error } else { nil }
+    }
 }
