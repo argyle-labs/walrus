@@ -98,3 +98,21 @@ over orca. walrus is the steady-state / repeatable path.
 ## License
 
 PolyForm Strict 1.0.0 — see [LICENSE](LICENSE).
+
+## Menu-bar app
+
+`apps/menubar/` is a SwiftUI `MenuBarExtra` (macOS 14+, no Dock icon) built on
+orca-ios's `OrcaKit`. The icon colour is the mesh state from `system.list`:
+green when every member is up, yellow when any is unknown or stale, red when
+any is down, grey when orca can't be reached. The menu opens peacock, its
+systems and actions pages, and wakes asleep members (`system.power.wake`,
+confirmed against core's dry-run plan).
+
+```bash
+cd apps/menubar
+swift build && swift test
+.build/debug/WalrusMenuBar
+```
+
+Set the orca address (default `https://orca.scottkey.me`) and an API token from
+`orca auth token create` in Settings; the token lives in the macOS Keychain.
