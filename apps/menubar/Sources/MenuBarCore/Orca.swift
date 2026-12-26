@@ -57,7 +57,7 @@ public final class Orca {
     private var refreshTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
 
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = Variant.defaults) {
         self.defaults = defaults
         Keychain.removeLegacyToken()
         hasToken = (try? Keychain.token()) != nil

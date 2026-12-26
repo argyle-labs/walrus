@@ -1,5 +1,10 @@
 // swift-tools-version:6.0
+import Foundation
 import PackageDescription
+
+let isDev = ProcessInfo.processInfo.environment["WALRUS_VARIANT"] == "dev"
+let infoPlist = isDev ? "Bundle/Info-Dev.plist" : "Bundle/Info.plist"
+let variantDefines: [SwiftSetting] = isDev ? [.define("WALRUS_DEV")] : []
 
 let package = Package(
     name: "WalrusMenuBar",
@@ -19,14 +24,15 @@ let package = Package(
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "OpenAPIURLSession", package: "swift-openapi-urlsession"),
                 .product(name: "HTTPTypes", package: "swift-http-types"),
-            ]
+            ],
+            swiftSettings: variantDefines
         ),
         .executableTarget(
             name: "WalrusMenuBar",
             dependencies: ["MenuBarCore"],
-            exclude: ["Info.plist"],
+            swiftSettings: variantDefines,
             linkerSettings: [
-                .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "Sources/WalrusMenuBar/Info.plist"]),
+                .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", infoPlist]),
             ]
         ),
         .testTarget(name: "MenuBarCoreTests", dependencies: ["MenuBarCore"]),

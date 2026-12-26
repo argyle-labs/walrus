@@ -6,6 +6,12 @@
 	<string>me.scottkey.walrus.menubar</string>
 	<key>CFBundleName</key>
 	<string>Walrus</string>
+	<key>CFBundleExecutable</key>
+	<string>WalrusMenuBar</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
 </dict>

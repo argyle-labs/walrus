@@ -16,8 +16,13 @@ struct WalrusMenuBar: App {
         MenuBarExtra {
             QuickActions(orca: orca)
         } label: {
-            Image(systemName: "circle.fill")
-                .foregroundStyle(orca.health.color)
+            HStack(spacing: 2) {
+                Image(systemName: Variant.isDev ? "hammer.circle.fill" : "circle.fill")
+                    .foregroundStyle(orca.health.color)
+                if Variant.isDev {
+                    Text("DEV")
+                }
+            }
         }
         Settings {
             SettingsView(orca: orca)

@@ -16,7 +16,7 @@ public enum Keychain {
     private static var base: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "me.scottkey.walrus.menubar",
+            kSecAttrService as String: Variant.keychainService,
             kSecAttrAccount as String: "orca-token",
             kSecUseDataProtectionKeychain as String: true,
         ]
